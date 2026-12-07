@@ -1,299 +1,188 @@
 (() => {
-  // The same file also runs as the GitHub Pages service worker, so the
-  // reader.js does not need a separate coi-serviceworker.js upload.
-  if (typeof window === 'undefined') {
-    self.addEventListener('install', () => self.skipWaiting());
-    self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
-    self.addEventListener('fetch', (event) => {
-      if (new URL(event.request.url).origin !== self.location.origin) return;
-      if (event.request.cache === 'only-if-cached' && event.request.mode !== 'same-origin') return;
-      event.respondWith(fetch(event.request).then((response) => {
-        if (response.status === 0) return response;
-        const headers = new Headers(response.headers);
-        headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-        headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
-        return new Response(response.body, {
-          status: response.status,
-          statusText: response.statusText,
-          headers
-        });
-      }));
-    });
-    return;
-  }
-
-  if (window.__CORB_REGISTER_COI__ !== false && !window.crossOriginIsolated && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register(new URL('reader.js', document.currentScript.src || location.href).href)
-      .then(() => {
-        if (!navigator.serviceWorker.controller) {
-          navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-        }
-      })
-      .catch((err) => console.error('COI service worker:', err));
-  }
-
-  const KEY = [0x4B, 0x7E, 0x1A, 0xC5];
-  const K32 = KEY[0] | (KEY[1] << 8) | (KEY[2] << 16) | (KEY[3] << 24);
+  // Unpacks assets.data (style.css, app.js, images, sounds and the
+  // single-file games) into blob URLs, and runs the calculator cover page.
+  const KEY = [84,247,69,177];
   const DATA_FILES = ["assets.data","assets-2.data"];
+  const BASE = window.__XT_BASE__ || '';
 
-  let vfs = {};
-  let isReady = false;
-  let isMountRequested = false;
-  let readyResolve = null;
+  const vfs = {};
+  let ready = false;
+  let mountRequested = false;
   let loadError = null;
+  let resolveReady;
 
-  window.__CORB_VFS__ = vfs;
-  window.__CORB_GET__ = function(p) {
+  window.__XT_READY__ = new Promise((r) => { resolveReady = r; });
+  window.__XT_GET__ = (p) => {
     if (!p) return '';
-    const clean = p.replace(/^\.?\/+/g, '');
-    return vfs[clean] || vfs[p] || p;
+    return vfs[String(p).replace(/^\.?\/+/, '')] || p;
+  };
+  window.__XT_TEXT__ = async (p) => {
+    await window.__XT_READY__;
+    const url = vfs[p];
+    if (!url) throw new Error(p + ' is not in the package');
+    return (await fetch(url)).text();
   };
 
-  window.__CORB_READY__ = new Promise((resolve) => {
-    readyResolve = resolve;
+  function unxor(bytes) {
+    const k32 = (KEY[0] | (KEY[1] << 8) | (KEY[2] << 16) | (KEY[3] << 24)) >>> 0;
+    const whole = bytes.byteOffset % 4 === 0 ? bytes.length >> 2 : 0;
+    if (whole) {
+      const u32 = new Uint32Array(bytes.buffer, bytes.byteOffset, whole);
+      for (let i = 0; i < whole; i++) u32[i] ^= k32;
+    }
+    for (let i = whole * 4; i < bytes.length; i++) bytes[i] ^= KEY[i & 3];
+    return bytes;
+  }
+
+  function unpack(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes[0] !== 0x58 || bytes[1] !== 0x54 || bytes[2] !== 0x41 || bytes[3] !== 0x4C) {
+      throw new Error('bad package');
+    }
+    const listLen = ((bytes[4] << 24) | (bytes[5] << 16) | (bytes[6] << 8) | bytes[7]) >>> 0;
+    const list = JSON.parse(new TextDecoder().decode(unxor(bytes.subarray(8, 8 + listLen))));
+    const body = unxor(bytes.subarray(8 + listLen));
+    for (const [name, [offset, size, type]] of Object.entries(list)) {
+      vfs[name] = URL.createObjectURL(new Blob([body.subarray(offset, offset + size)], { type }));
+    }
+    ready = true;
+    resolveReady(vfs);
+    if (mountRequested) mount();
+  }
+
+  async function download() {
+    const parts = await Promise.all(DATA_FILES.map(async (name) => {
+      const r = await fetch(BASE + name);
+      if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
+      return new Uint8Array(await r.arrayBuffer());
+    }));
+    const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.length; }
+    return all.buffer;
+  }
+
+  download().then(unpack).catch((err) => {
+    loadError = err;
+    console.error(err);
+    const loader = document.getElementById('xt-loader');
+    if (loader) loader.textContent = 'Could not load: ' + err.message;
   });
 
-  function deXor(u8) {
-    const len = u8.length;
-    if (u8.byteOffset % 4 === 0) {
-      const u32Count = Math.floor(len / 4);
-      const u32 = new Uint32Array(u8.buffer, u8.byteOffset, u32Count);
-      for (let i = 0; i < u32Count; i++) {
-        u32[i] ^= K32;
-      }
-      const rem = len % 4;
-      const start = u32Count * 4;
-      for (let i = 0; i < rem; i++) {
-        u8[start + i] ^= KEY[i];
-      }
-    } else {
-      for (let i = 0; i < len; i++) {
-        u8[i] ^= KEY[i & 3];
-      }
-    }
-    return u8;
-  }
-
-  function unpackCorb(buffer) {
-    const bytes = new Uint8Array(buffer);
-    if (bytes[0] !== 0x43 || bytes[1] !== 0x4F || bytes[2] !== 0x52 || bytes[3] !== 0x42) {
-      throw new Error('Invalid package');
-    }
-    const manifestLen = (bytes[12] << 24) | (bytes[13] << 16) | (bytes[14] << 8) | bytes[15];
-    const manifestBytes = bytes.subarray(16, 16 + manifestLen);
-    deXor(manifestBytes);
-    const manifestStr = new TextDecoder('utf-8').decode(manifestBytes).trim();
-    const manifest = JSON.parse(manifestStr);
-
-    const dataStart = 16 + manifestLen;
-    const dataBytes = bytes.subarray(dataStart);
-    deXor(dataBytes);
-
-    for (const [name, meta] of Object.entries(manifest)) {
-      const fileBytes = dataBytes.subarray(meta.o, meta.o + meta.s);
-      if (name === 'play.html') {
-        window.__CORB_PLAY_HTML__ = new TextDecoder('utf-8').decode(fileBytes);
-      }
-      const blob = new Blob([fileBytes], { type: meta.m });
-      const url = URL.createObjectURL(blob);
-      vfs[name] = url;
-    }
-
-    isReady = true;
-    if (readyResolve) readyResolve(vfs);
-    if (isMountRequested) performMount();
-  }
-
-  async function loadPackage() {
-    const base = window.__CORB_DATA_BASE__ || '';
-    const parts = await Promise.all(DATA_FILES.map(async (name) => {
-      const response = await fetch(base + name);
-      if (!response.ok) throw new Error(name + ': HTTP ' + response.status);
-      return new Uint8Array(await response.arrayBuffer());
-    }));
-    const totalSize = parts.reduce((total, part) => total + part.length, 0);
-    const combined = new Uint8Array(totalSize);
-    let offset = 0;
-    for (const part of parts) {
-      combined.set(part, offset);
-      offset += part.length;
-    }
-    return combined.buffer;
-  }
-
-  loadPackage()
-    .then(unpackCorb)
-    .catch((err) => {
-      loadError = err;
-      console.error(err);
-      const loader = document.getElementById('corb-loader');
-      if (loader) loader.textContent = 'Could not load assets: ' + err.message;
-    });
-
-  window.__CORB_MOUNT__ = function() {
-    isMountRequested = true;
-    if (isReady) {
-      performMount();
-    } else {
-      let loader = document.getElementById('corb-loader');
-      if (!loader) {
-        loader = document.createElement('div');
-        loader.id = 'corb-loader';
-        loader.style.cssText = 'position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-family:sans-serif;font-size:14px;z-index:999999;';
-        loader.textContent = loadError ? 'Could not load assets: ' + loadError.message : 'Loading...';
-        document.body.appendChild(loader);
-      }
-    }
-  };
-
-  function performMount() {
-    const loader = document.getElementById('corb-loader');
+  function mount() {
+    const loader = document.getElementById('xt-loader');
     if (loader) loader.remove();
-
-    const cssUrl = window.__CORB_GET__('style.css');
-    if (cssUrl && !document.querySelector('link[data-corb="style"]')) {
+    if (!document.querySelector('link[data-xt]')) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
-      link.dataset.corb = 'style';
-      link.href = cssUrl;
+      link.dataset.xt = '';
+      link.href = vfs['style.css'];
       document.head.appendChild(link);
     }
-
-    const jsUrl = window.__CORB_GET__('app.js');
-    if (jsUrl && !document.querySelector('script[data-corb="app"]')) {
+    if (!document.querySelector('script[data-xt]')) {
       const s = document.createElement('script');
-      s.dataset.corb = 'app';
-      s.src = jsUrl;
+      s.dataset.xt = '';
+      s.src = vfs['app.js'];
       document.body.appendChild(s);
     }
   }
 
-  let calcDisplay = null;
-  let currentVal = '0';
-  let prevVal = null;
-  let currentOp = null;
-  let resetNext = false;
-  let keyBuf = '';
+  function requestMount() {
+    mountRequested = true;
+    if (ready) { mount(); return; }
+    let loader = document.getElementById('xt-loader');
+    if (!loader) {
+      loader = document.createElement('div');
+      loader.id = 'xt-loader';
+      loader.style.cssText = 'position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font:14px sans-serif;z-index:999999;';
+      loader.textContent = loadError ? 'Could not load: ' + loadError.message : 'Loading...';
+      document.body.appendChild(loader);
+    }
+  }
+
+  /* ---- calculator cover: typing 1245 opens the site ---- */
+  let display = null;
+  let value = '0';
+  let previous = null;
+  let op = null;
+  let fresh = false;
+  let typed = '';
   let unlocked = false;
 
-  function doUnlock() {
+  function unlock() {
     if (unlocked) return;
     unlocked = true;
-    const disguise = document.getElementById('disguise-view');
-    if (disguise) disguise.remove();
+    const cover = document.getElementById('disguise-view');
+    if (cover) cover.remove();
     document.title = 'X.T-A-L';
-    const mainApp = document.getElementById('main-app');
-    if (mainApp) mainApp.style.display = '';
-    window.__CORB_MOUNT__();
+    const app = document.getElementById('main-app');
+    if (app) app.style.display = '';
+    requestMount();
   }
 
-  function checkCode(str) {
-    if (str === '1245' || keyBuf.endsWith('1245')) {
-      doUnlock();
-      return true;
-    }
-    return false;
+  function show() {
+    if (display) display.value = value;
+    if (value === '1245' || typed.endsWith('1245')) unlock();
   }
 
-  function updateDisplay() {
-    if (calcDisplay) calcDisplay.value = currentVal;
-    checkCode(currentVal);
+  function digit(d) {
+    typed = (typed + d).slice(-10);
+    if (value === '0' || fresh) { value = d; fresh = false; } else value += d;
+    show();
   }
 
-  function handleDigit(d) {
-    keyBuf = (keyBuf + d).slice(-10);
-    if (currentVal === '0' || resetNext) {
-      currentVal = d;
-      resetNext = false;
-    } else {
-      currentVal += d;
-    }
-    updateDisplay();
-  }
-
-  function handleClear() {
-    currentVal = '0';
-    prevVal = null;
-    currentOp = null;
-    resetNext = false;
-    updateDisplay();
-  }
-
-  function handleOp(op) {
-    if (currentOp && prevVal !== null && !resetNext) {
-      compute();
-    }
-    prevVal = parseFloat(currentVal);
-    currentOp = op;
-    resetNext = true;
+  function clear() {
+    value = '0'; previous = null; op = null; fresh = false;
+    show();
   }
 
   function compute() {
-    if (prevVal === null || !currentOp) return;
-    const cur = parseFloat(currentVal);
+    if (previous === null || !op) return;
+    const cur = parseFloat(value);
     let res = 0;
-    if (currentOp === '+') res = prevVal + cur;
-    else if (currentOp === '-') res = prevVal - cur;
-    else if (currentOp === '*') res = prevVal * cur;
-    else if (currentOp === '/') res = cur !== 0 ? prevVal / cur : 0;
-    else if (currentOp === '%') res = prevVal % cur;
-    currentVal = String(res);
-    prevVal = null;
-    currentOp = null;
-    resetNext = true;
-    updateDisplay();
+    if (op === '+') res = previous + cur;
+    else if (op === '-') res = previous - cur;
+    else if (op === '*') res = previous * cur;
+    else if (op === '/') res = cur !== 0 ? previous / cur : 0;
+    else if (op === '%') res = previous % cur;
+    value = String(res); previous = null; op = null; fresh = true;
+    show();
+  }
+
+  function operator(o) {
+    if (op && previous !== null && !fresh) compute();
+    previous = parseFloat(value); op = o; fresh = true;
+  }
+
+  function dot() {
+    if (!value.includes('.')) { value += '.'; show(); }
   }
 
   function initCalculator() {
-    calcDisplay = document.getElementById('calc-display');
-    if (!calcDisplay) return;
-
-    document.querySelectorAll('.calc-btn').forEach(btn => {
+    display = document.getElementById('calc-display');
+    if (!display) return;
+    document.querySelectorAll('.calc-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const v = btn.dataset.val;
         if (!v) return;
-        if (v >= '0' && v <= '9') {
-          handleDigit(v);
-        } else if (v === '.') {
-          if (!currentVal.includes('.')) {
-            currentVal += '.';
-            updateDisplay();
-          }
-        } else if (v === 'C' || v === 'CE') {
-          handleClear();
-        } else if (v === '=') {
-          compute();
-        } else if (v === '+/-') {
-          currentVal = String(-parseFloat(currentVal) || 0);
-          updateDisplay();
-        } else {
-          handleOp(v);
-        }
+        if (v >= '0' && v <= '9') digit(v);
+        else if (v === '.') dot();
+        else if (v === 'C' || v === 'CE') clear();
+        else if (v === '=') compute();
+        else if (v === '+/-') { value = String(-parseFloat(value) || 0); show(); }
+        else operator(v);
       });
     });
-
     window.addEventListener('keydown', (e) => {
       if (unlocked) return;
-      if (e.key >= '0' && e.key <= '9') {
-        handleDigit(e.key);
-      } else if (e.key === '.') {
-        if (!currentVal.includes('.')) {
-          currentVal += '.';
-          updateDisplay();
-        }
-      } else if (e.key === 'Enter' || e.key === '=') {
-        compute();
-      } else if (e.key === 'Escape' || e.key === 'c' || e.key === 'C') {
-        handleClear();
-      } else if (['+', '-', '*', '/'].includes(e.key)) {
-        handleOp(e.key);
-      }
+      if (e.key >= '0' && e.key <= '9') digit(e.key);
+      else if (e.key === '.') dot();
+      else if (e.key === 'Enter' || e.key === '=') compute();
+      else if (e.key === 'Escape' || e.key === 'c' || e.key === 'C') clear();
+      else if (['+', '-', '*', '/'].includes(e.key)) operator(e.key);
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initCalculator);
-  } else {
-    initCalculator();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCalculator);
+  else initCalculator();
 })();
