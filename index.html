@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Period 3 Algebra - Practice Worksheet &amp; Basic Calculator</title>
+<link rel="icon" href="data:,">
+<script>(() => {
+  const KEY = /*@KEY@*/[106,58,122,78];
+  const DATA_FILES = /*@DATA_FILES@*/[["d/0.data",6349037,0]];
+  const LAZY = /*@LAZY@*/{"browser/c.js":["text/javascript",[["d/1.data",26891,0]]],"browser/i.js":["text/javascript",[["d/2.data",6914,0]]],"browser/r.js":["text/javascript",[["d/3.data",478680,0]]],"browser/r.wasm":["application/wasm",[["d/4.data",600341,0]]],"browser/t.mjs":["text/javascript",[["d/5.data",2065325,0]]],"games/among-us.html":["text/html",[["d/6.data",17373,0]]],"games/beamng.html":["text/html",[["d/7.data",24930,0]]],"games/block-blast.html":["text/html",[["d/8.data",16961,0]]],"games/gta-3.html":["text/html",[["d/9.data",5302,0]]],"games/lethal-company.html":["text/html",[["d/10.data",6788,0]]],"games/meccha-chameleon.html":["text/html",[["d/11.data",67738,0]]],"games/minecraft.html":["text/html",[["d/12.data",16777216,0],["d/13.data",16777216,0],["d/14.data",12053102,1]]],"games/no-im-not-a-human.html":["text/html",[["d/15.data",75400,1]]],"games/papers-please.html":["text/html",[["d/16.data",6268,1]]],"games/pvz-fusion.html":["text/html",[["d/17.data",31380,1]]],"games/rocket-league.html":["text/html",[["d/18.data",506210,1]]],"sounds/music/01. 8-Twelve.mp3":["audio/mpeg",[["d/19.data",1934863,1]]],"sounds/music/05. Boppin.mp3":["audio/mpeg",[["d/20.data",2457278,1]]],"sounds/music/1-01. Key.mp3":["audio/mpeg",[["d/21.data",1763272,1]]],"sounds/music/10. Cootie [Moomart Theme].mp3":["audio/mpeg",[["d/22.data",1683822,1]]],"sounds/music/24. Menu (In-Game Version).mp3":["audio/mpeg",[["d/23.data",3344102,1]]],"sounds/music/28. eShop - Menu (Track 3).mp3":["audio/mpeg",[["d/24.data",6479598,1]]],"sounds/music/31. eShop - Menu (Track 6).mp3":["audio/mpeg",[["d/25.data",6643601,1]]],"sounds/music/42. Outta Luck.mp3":["audio/mpeg",[["d/26.data",3137346,1]]],"sounds/music/Halloween.mp3":["audio/mpeg",[["d/27.data",2076447,1]]]};
+  const SOURCES = /*@SOURCES@*/["https://cdn.jsdelivr.net/gh/dahahe1/xtallium@{ref}/","https://raw.githubusercontent.com/dahahe1/xtallium/{ref}/"];
+  const REFS = /*@REFS@*/["28dae4a11bb67ec767b6f4de949fdf92e8117f5a","5ad41151c4fcc420e131cc70780d941e3216183b"];
+
+  const vfs = {};
+  let ready = false;
+  let mountRequested = false;
+  let loadError = null;
+  let resolveReady;
+
+  window.__XT_READY__ = new Promise((r) => { resolveReady = r; });
+  window.__XT_GET__ = (p) => {
+    if (!p) return '';
+    return vfs[String(p).replace(/^\.?\/+/, '')] || p;
+  };
+  const pending = {};
+  window.__XT_URL__ = async (p) => {
+    p = String(p).replace(/^\.?\/+/, '');
+    if (vfs[p]) return vfs[p];
+    if (LAZY[p]) {
+      if (!pending[p]) {
+        pending[p] = join(LAZY[p][1]).then((bytes) => {
+          vfs[p] = URL.createObjectURL(new Blob([unxor(bytes)], { type: LAZY[p][0] }));
+          return vfs[p];
+        });
+        pending[p].catch(() => { delete pending[p]; });
+      }
+      return pending[p];
+    }
+    await window.__XT_READY__;
+    if (vfs[p]) return vfs[p];
+    throw new Error(p + ' is not in the package');
+  };
+  window.__XT_TEXT__ = async (p) => (await fetch(await window.__XT_URL__(p))).text();
+
+  function unxor(bytes) {
+    const k32 = (KEY[0] | (KEY[1] << 8) | (KEY[2] << 16) | (KEY[3] << 24)) >>> 0;
+    const whole = bytes.byteOffset % 4 === 0 ? bytes.length >> 2 : 0;
+    if (whole) {
+      const u32 = new Uint32Array(bytes.buffer, bytes.byteOffset, whole);
+      for (let i = 0; i < whole; i++) u32[i] ^= k32;
+    }
+    for (let i = whole * 4; i < bytes.length; i++) bytes[i] ^= KEY[i & 3];
+    return bytes;
+  }
+
+  function unpack(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes[0] !== 0x58 || bytes[1] !== 0x54 || bytes[2] !== 0x41 || bytes[3] !== 0x4C) {
+      throw new Error('bad package');
+    }
+    const listLen = ((bytes[4] << 24) | (bytes[5] << 16) | (bytes[6] << 8) | bytes[7]) >>> 0;
+    const list = JSON.parse(new TextDecoder().decode(unxor(bytes.subarray(8, 8 + listLen))));
+    const body = unxor(bytes.subarray(8 + listLen));
+    for (const [name, [offset, size, type]] of Object.entries(list)) {
+      vfs[name] = URL.createObjectURL(new Blob([body.subarray(offset, offset + size)], { type }));
+    }
+    ready = true;
+    resolveReady(vfs);
+    if (mountRequested) mount();
+  }
+
+  async function fetchPart([name, size, group]) {
+    let failure = 'no source';
+    for (const base of SOURCES) {
+      const url = base.split('{ref}').join(REFS[group] || '') + name;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        if (bytes.length !== size) throw new Error('got ' + bytes.length + ' of ' + size + ' bytes');
+        return bytes;
+      } catch (err) {
+        failure = err.message;
+        console.warn('[xtal] ' + url + ': ' + failure);
+      }
+    }
+    throw new Error(name + ': ' + failure);
+  }
+
+  async function join(list) {
+    const parts = await Promise.all(list.map(fetchPart));
+    const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.length; }
+    return all;
+  }
+
+  join(DATA_FILES).then((bytes) => unpack(bytes.buffer)).catch((err) => {
+    loadError = err;
+    console.error(err);
+    const loader = document.getElementById('xt-loader');
+    if (loader) loader.textContent = 'Could not load: ' + err.message;
+  });
+
+  function mount() {
+    const loader = document.getElementById('xt-loader');
+    if (loader) loader.remove();
+    const addScript = () => {
+      if (document.querySelector('script[data-xt]')) return;
+      const s = document.createElement('script');
+      s.dataset.xt = '';
+      s.src = vfs['app.js'];
+      document.body.appendChild(s);
+    };
+    if (!document.querySelector('link[data-xt]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.dataset.xt = '';
+      link.href = vfs['style.css'];
+      link.onload = link.onerror = addScript;
+      document.head.appendChild(link);
+    } else {
+      addScript();
+    }
+  }
+
+  function requestMount() {
+    mountRequested = true;
+    if (ready) { mount(); return; }
+    let loader = document.getElementById('xt-loader');
+    if (!loader) {
+      loader = document.createElement('div');
+      loader.id = 'xt-loader';
+      loader.style.cssText = 'position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font:14px sans-serif;z-index:999999;';
+      loader.textContent = loadError ? 'Could not load: ' + loadError.message : 'Loading...';
+      document.body.appendChild(loader);
+    }
+  }
+
+  
+  let display = null;
+  let value = '0';
+  let previous = null;
+  let op = null;
+  let fresh = false;
+  let typed = '';
+  let unlocked = false;
+
+  function unlock() {
+    if (unlocked) return;
+    unlocked = true;
+    const cover = document.getElementById('disguise-view');
+    if (cover) cover.remove();
+    document.title = 'X.T-A-L';
+    const app = document.getElementById('main-app');
+    if (app) app.style.display = '';
+    requestMount();
+  }
+
+  function show() {
+    if (display) display.value = value;
+    if (value === '1245' || typed.endsWith('1245')) unlock();
+  }
+
+  function digit(d) {
+    typed = (typed + d).slice(-10);
+    if (value === '0' || fresh) { value = d; fresh = false; } else value += d;
+    show();
+  }
+
+  function clear() {
+    value = '0'; previous = null; op = null; fresh = false;
+    show();
+  }
+
+  function compute() {
+    if (previous === null || !op) return;
+    const cur = parseFloat(value);
+    let res = 0;
+    if (op === '+') res = previous + cur;
+    else if (op === '-') res = previous - cur;
+    else if (op === '*') res = previous * cur;
+    else if (op === '/') res = cur !== 0 ? previous / cur : 0;
+    else if (op === '%') res = previous % cur;
+    value = String(res); previous = null; op = null; fresh = true;
+    show();
+  }
+
+  function operator(o) {
+    if (op && previous !== null && !fresh) compute();
+    previous = parseFloat(value); op = o; fresh = true;
+  }
+
+  function dot() {
+    if (!value.includes('.')) { value += '.'; show(); }
+  }
+
+  function initCalculator() {
+    display = document.getElementById('calc-display');
+    if (!display) return;
+    document.querySelectorAll('.calc-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const v = btn.dataset.val;
+        if (!v) return;
+        if (v >= '0' && v <= '9') digit(v);
+        else if (v === '.') dot();
+        else if (v === 'C' || v === 'CE') clear();
+        else if (v === '=') compute();
+        else if (v === '+/-') { value = String(-parseFloat(value) || 0); show(); }
+        else operator(v);
+      });
+    });
+    window.addEventListener('keydown', (e) => {
+      if (unlocked) return;
+      if (e.key >= '0' && e.key <= '9') digit(e.key);
+      else if (e.key === '.') dot();
+      else if (e.key === 'Enter' || e.key === '=') compute();
+      else if (e.key === 'Escape' || e.key === 'c' || e.key === 'C') clear();
+      else if (['+', '-', '*', '/'].includes(e.key)) operator(e.key);
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCalculator);
+  else initCalculator();
+})();
+</script>
+</head>
+<body>
+<div id="disguise-view">
+<h1>Math Homework Portal - Period 3 Algebra</h1>
+<p><strong>Teacher:</strong> Mr. Henderson &nbsp;|&nbsp; <strong>Topic:</strong> Linear Equations &amp; Basic Graphing &nbsp;|&nbsp; <strong>Date:</strong> October 14</p>
+<p>Use the basic calculator below to verify your arithmetic before submitting worksheet answers.</p>
+<hr>
+<table border="1" cellpadding="8" cellspacing="0">
+<tr>
+<td colspan="4">
+<input type="text" id="calc-display" value="0" readonly style="width:100%;font-size:20px;text-align:right;font-family:monospace;">
+</td>
+</tr>
+<tr>
+<td><button type="button" class="calc-btn" data-val="C">C</button></td>
+<td><button type="button" class="calc-btn" data-val="CE">CE</button></td>
+<td><button type="button" class="calc-btn" data-val="%">%</button></td>
+<td><button type="button" class="calc-btn" data-val="/">/</button></td>
+</tr>
+<tr>
+<td><button type="button" class="calc-btn" data-val="7">7</button></td>
+<td><button type="button" class="calc-btn" data-val="8">8</button></td>
+<td><button type="button" class="calc-btn" data-val="9">9</button></td>
+<td><button type="button" class="calc-btn" data-val="*">*</button></td>
+</tr>
+<tr>
+<td><button type="button" class="calc-btn" data-val="4">4</button></td>
+<td><button type="button" class="calc-btn" data-val="5">5</button></td>
+<td><button type="button" class="calc-btn" data-val="6">6</button></td>
+<td><button type="button" class="calc-btn" data-val="-">-</button></td>
+</tr>
+<tr>
+<td><button type="button" class="calc-btn" data-val="1">1</button></td>
+<td><button type="button" class="calc-btn" data-val="2">2</button></td>
+<td><button type="button" class="calc-btn" data-val="3">3</button></td>
+<td><button type="button" class="calc-btn" data-val="+">+</button></td>
+</tr>
+<tr>
+<td><button type="button" class="calc-btn" data-val="0">0</button></td>
+<td><button type="button" class="calc-btn" data-val=".">.</button></td>
+<td><button type="button" class="calc-btn" data-val="+/-">&plusmn;</button></td>
+<td><button type="button" class="calc-btn" data-val="=">=</button></td>
+</tr>
+</table>
+<br>
+<fieldset>
+<legend>Homework Instructions</legend>
+<p>Please complete odd-numbered problems 1 through 23 on page 142 of your textbook. Show all intermediate steps in your binder. No scientific calculators allowed for section 3.2.</p>
+</fieldset>
+<br>
+<fieldset>
+<legend>Common Formulas Reference Sheet</legend>
+<ul>
+<li>Slope: m = (y2 - y1) / (x2 - x1)</li>
+<li>Slope-intercept form: y = mx + b</li>
+<li>Standard form: Ax + By = C</li>
+<li>Point-slope form: y - y1 = m(x - x1)</li>
+<li>Distance formula: d = sqrt((x2 - x1)^2 + (y2 - y1)^2)</li>
+</ul>
+</fieldset>
+<br>
+<p><small>&copy; School District Mathematics Department 2026</small></p>
+</div>
+<div id="main-app" style="display:none;">
+<div id="page-fade-overlay" class="page-fade-overlay"></div>
+<div id="bg-layer" class="bg-layer"></div>
+<div class="viewport-wrap">
+<main id="main-card" class="main-card">
+<div class="win-bar os-only" id="win-bar">
+<span class="win-title" id="win-title"></span>
+<div class="win-ctl">
+<button class="win-btn" data-win="min" title="Minimize" data-icon="minus" data-size="16"></button>
+<button class="win-btn" data-win="max" title="Maximize" data-icon="stop" data-size="15"></button>
+<button class="win-btn win-close" data-win="close" title="Close" data-icon="x-mark" data-size="17"></button>
+</div>
+</div>
+<nav class="card-nav" id="card-nav">
+<button class="nav-btn active" data-tab="home"><span class="os-only" data-icon="home" data-size="18"></span><span class="nav-txt" id="nav-home"></span></button>
+<button class="nav-btn" data-tab="lib"><span class="os-only" data-icon="squares-2x2" data-size="18"></span><span class="nav-txt" id="nav-lib"></span></button>
+<button class="nav-btn" data-tab="browser"><span class="os-only" data-icon="globe-alt" data-size="18"></span><span class="nav-txt" id="nav-browser"></span></button>
+<button class="nav-btn" data-tab="about"><span class="os-only" data-icon="information-circle" data-size="18"></span><span class="nav-txt" id="nav-about"></span></button>
+<button class="nav-btn" data-tab="settings"><span class="os-only" data-icon="cog-6-tooth" data-size="18"></span><span class="nav-txt" id="nav-settings"></span></button>
+</nav>
+<div class="card-content">
+<section id="view-home" class="tab-view active">
+<div id="home-greeting" class="home-greeting"></div>
+<h1 class="brand-title" id="brand-title"></h1>
+<div class="hub-list">
+<button class="hub-item" data-goto="lib">
+<span class="hub-icon lib-icon">
+<span class="os-only" data-icon="squares-2x2" data-size="20"></span>
+<svg class="os-hide" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+<path d="M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zm-12 6h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zm-12 6h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z"/>
+</svg>
+</span>
+<div class="hub-text">
+<span class="hub-name" id="hub-lib-name"></span>
+<span class="hub-sub" id="hub-lib-sub"></span>
+</div>
+</button>
+<button class="hub-item" data-goto="browser">
+<span class="hub-icon">
+<span data-icon="globe-alt" data-size="18"></span>
+</span>
+<div class="hub-text">
+<span class="hub-name" id="hub-browser-name"></span>
+<span class="hub-sub" id="hub-browser-sub"></span>
+</div>
+</button>
+<button class="hub-item" data-goto="settings">
+<span class="hub-icon set-icon">
+<span class="os-only" data-icon="cog-6-tooth" data-size="20"></span>
+<svg class="os-hide" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+<path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
+</svg>
+</span>
+<div class="hub-text">
+<span class="hub-name" id="hub-settings-name"></span>
+<span class="hub-sub" id="hub-settings-sub"></span>
+</div>
+</button>
+<button class="hub-item" data-goto="about">
+<span class="hub-icon abt-icon">
+<span class="os-only" data-icon="information-circle" data-size="20"></span>
+<svg class="os-hide" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+</svg>
+</span>
+<div class="hub-text">
+<span class="hub-name" id="hub-about-name"></span>
+<span class="hub-sub" id="hub-about-sub"></span>
+</div>
+</button>
+</div>
+</section>
+<section id="view-lib" class="tab-view">
+<div class="lib-topbar">
+<div class="lib-heading">
+<span class="lib-title" id="lib-heading"></span>
+<span class="lib-count" id="cnt"></span>
+</div>
+<div class="lib-search">
+<input type="text" id="srch" class="search-input" autocomplete="off">
+</div>
+</div>
+<div class="lib-grid" id="ggrid"></div>
+</section>
+<section id="view-browser" class="tab-view">
+<div class="br-toolbar">
+<button class="br-btn" id="br-back" data-icon="arrow-left" data-size="18" title="Back"></button>
+<button class="br-btn" id="br-fwd" data-icon="arrow-right" data-size="18" title="Forward"></button>
+<button class="br-btn" id="br-reload" data-icon="arrow-path" data-size="17" title="Reload"></button>
+<form class="br-addr" id="br-form" onsubmit="return false;">
+<span class="br-lock" id="br-lock" data-icon="lock-closed" data-size="13"></span>
+<input type="text" id="br-url" autocomplete="off" spellcheck="false">
+</form>
+<button class="br-btn br-go" id="br-go" data-icon="globe-alt" data-size="17" title="Go"></button>
+</div>
+<div class="br-stage" id="br-stage">
+<div class="br-home" id="br-home">
+<div class="br-home-mark" data-icon="globe-alt" data-size="40"></div>
+<h2 id="br-home-title"></h2>
+<p id="br-home-sub"></p>
+</div>
+<div class="br-msg" id="br-msg" hidden></div>
+<iframe id="br-frame" class="br-frame" referrerpolicy="no-referrer"></iframe>
+</div>
+</section>
+<section id="view-about" class="tab-view">
+<div class="section-header">
+<h2 id="about-hdr"></h2>
+</div>
+<div class="about-card">
+<p class="about-intro" id="about-intro"></p>
+<ul id="about-list">
+<li id="about-li-1"></li>
+<li id="about-li-2"></li>
+<li id="about-li-3"></li>
+</ul>
+<p class="about-credit" id="about-credit"></p>
+</div>
+</section>
+<section id="view-settings" class="tab-view">
+<div class="section-header">
+<h2 id="settings-hdr"></h2>
+</div>
+<div class="settings-group">
+<div class="setting-title-row">
+<h3 id="set-hdr-sfx"></h3>
+<label class="toggle-switch">
+<input type="checkbox" id="sfx-toggle-chk" checked>
+<span class="slider"></span>
+</label>
+</div>
+</div>
+<div class="settings-group">
+<div class="setting-title-row">
+<h3 id="set-hdr-music"></h3>
+<label class="toggle-switch">
+<input type="checkbox" id="music-toggle-chk" checked>
+<span class="slider"></span>
+</label>
+</div>
+<div class="music-status-row">
+<span id="music-track-name" class="music-track-name"></span>
+<button id="btn-skip-track" class="tiny-btn"></button>
+</div>
+</div>
+<div class="settings-group">
+<div class="setting-title-row">
+<h3 id="set-hdr-alias"></h3>
+</div>
+<div class="alias-settings-row">
+<input type="text" id="settings-alias-input" class="settings-text-input" maxlength="20" autocomplete="off">
+<button id="btn-save-settings-alias" class="tiny-btn"></button>
+</div>
+</div>
+<div class="settings-group">
+<div class="setting-title-row">
+<h3 id="set-hdr-lowpower"></h3>
+<label class="toggle-switch">
+<input type="checkbox" id="lowpower-toggle-chk">
+<span class="slider"></span>
+</label>
+</div>
+<p class="setting-hint" id="lowpower-hint"></p>
+</div>
+<div class="settings-group">
+<div class="setting-title-row">
+<h3 id="set-hdr-theme"></h3>
+</div>
+<div class="theme-picker-grid" id="theme-picker"></div>
+</div>
+<div class="settings-group">
+<div class="setting-title-row">
+<h3 id="set-hdr-wallpaper"></h3>
+</div>
+<div class="bg-picker-grid" id="bg-picker"></div>
+</div>
+<div class="settings-group">
+<div class="setting-title-row">
+<h3 id="set-hdr-mascot"></h3>
+<label class="toggle-switch">
+<input type="checkbox" id="char-toggle-chk" checked>
+<span class="slider"></span>
+</label>
+</div>
+<div class="char-picker-grid" id="char-picker"></div>
+</div>
+</section>
+</div>
+</main>
+</div>
+<div id="typewriter-toast" class="typewriter-toast" hidden>
+<span id="typewriter-text" class="typewriter-text"></span>
+<span class="typewriter-cursor">_</span>
+</div>
+<div id="welcome-modal-overlay" class="popup-overlay" hidden>
+<div id="welcome-modal" class="popup-box">
+<div class="popup-header">
+<h3 id="welcome-hdr"></h3>
+</div>
+<div class="popup-body">
+<p id="welcome-sub"></p>
+<form id="alias-form" class="alias-form" onsubmit="return false;">
+<input type="text" id="welcome-alias-input" class="alias-input" maxlength="20" autofocus autocomplete="off">
+<button type="submit" id="btn-submit-alias" class="popup-btn"></button>
+</form>
+</div>
+</div>
+</div>
+<div id="intro-popup-overlay" class="popup-overlay" hidden>
+<div id="intro-popup" class="popup-box">
+<div class="popup-header">
+<h3 id="intro-hdr"></h3>
+</div>
+<div class="popup-body">
+<p id="intro-sub"></p>
+<ul id="intro-list">
+<li id="intro-li-1"></li>
+<li id="intro-li-2"></li>
+<li id="intro-li-3"></li>
+</ul>
+<button id="btn-popup-close" class="popup-btn"></button>
+</div>
+</div>
+</div>
+<aside id="mascot-box" class="mascot-box">
+<img id="mascot-img" class="mascot-img" src="" alt="">
+</aside>
+<div id="gmfrm" class="gm-frm" hidden>
+<div id="slbar" class="sl-bar">
+<span id="gmtit" class="sl-tit"></span>
+<button id="gmmin" class="sl-btn os-only" title="Minimize" data-icon="minus" data-size="16"></button>
+<button id="togfs" class="sl-btn" title="Fullscreen"><span class="os-only" data-icon="arrows-pointing-out" data-size="16"></span><span class="os-hide" id="togfs-txt"></span></button>
+<button id="cgf" class="sl-btn sl-exit" title="Close"><span class="os-only" data-icon="x-mark" data-size="17"></span><span class="os-hide" id="cgf-txt"></span></button>
+</div>
+<div id="sltrg" class="sl-trg"></div>
+<iframe id="frem" class="gm-frem"></iframe>
+</div>
+<div class="os-desktop os-only" id="os-desktop">
+<button class="desk-icon" data-open="lib"><span class="desk-glyph" data-icon="squares-2x2" data-size="30"></span><span class="desk-label" id="desk-lib"></span></button>
+<button class="desk-icon" data-open="browser"><span class="desk-glyph" data-icon="globe-alt" data-size="30"></span><span class="desk-label" id="desk-browser"></span></button>
+<button class="desk-icon" data-open="settings"><span class="desk-glyph" data-icon="cog-6-tooth" data-size="30"></span><span class="desk-label" id="desk-settings"></span></button>
+<button class="desk-icon" data-open="about"><span class="desk-glyph" data-icon="information-circle" data-size="30"></span><span class="desk-label" id="desk-about"></span></button>
+</div>
+<div class="os-start" id="os-start" hidden>
+<label class="start-search">
+<span data-icon="magnifying-glass" data-size="15"></span>
+<input type="text" id="start-search" placeholder="search" autocomplete="off" spellcheck="false">
+</label>
+<div class="start-games" id="start-games"></div>
+<div class="start-places">
+<button class="start-row" data-open="lib"><span data-icon="squares-2x2" data-size="17"></span><span id="row-lib"></span></button>
+<button class="start-row" data-open="browser"><span data-icon="globe-alt" data-size="17"></span><span id="row-browser"></span></button>
+<button class="start-row" data-open="settings"><span data-icon="cog-6-tooth" data-size="17"></span><span id="row-settings"></span></button>
+<button class="start-row" data-open="about"><span data-icon="information-circle" data-size="17"></span><span id="row-about"></span></button>
+</div>
+<div class="start-foot">
+<span id="start-user"></span>
+<button class="start-power" id="start-power" title="Leave desktop mode"><span data-icon="power" data-size="15"></span><span id="start-power-txt"></span></button>
+</div>
+</div>
+<div class="os-taskbar os-only" id="os-taskbar">
+<button class="task-btn task-start" id="task-start" title="Start"><span id="task-start-txt"></span></button>
+<button class="task-btn task-app" id="task-xtal"><span id="task-xtal-ico"></span><span class="task-label" id="task-xtal-label"></span></button>
+<button class="task-btn task-app" id="task-game" hidden><img class="task-game-cover" id="task-game-cover" alt=""><span class="task-game-label" id="task-game-label"></span></button>
+<div class="task-tray">
+<button class="task-btn" id="task-music" title="Music"></button>
+<div class="task-clock" id="task-clock"><span id="clock-date"></span><span id="clock-time"></span></div>
+</div>
+</div>
+</div>
+</body>
+</html>
